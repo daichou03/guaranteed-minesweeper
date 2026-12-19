@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="一款动态置换地雷的扫雷变体。踩雷后，游戏会高亮关键数字并说明这格为什么一定有雷。">
+  <meta name="theme-color" content="#edf2f9">
+  <title>理论必胜扫雷</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="engine.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <h1>理论必胜扫雷</h1>
+      <p>有必胜策略的扫雷，踩雷后会解释为什么</p>
+    </header>
+
+    <div class="layout">
+      <section class="playfield" aria-label="游戏区">
+        <div class="board-top">
+          <div class="stat"><span>地雷</span><strong id="mines-stat">10</strong></div>
+          <div class="stat"><span>已打开</span><strong><span id="open-stat">0</span><small> / <span id="open-total">71</span></small></strong></div>
+          <div class="board-actions">
+            <select id="difficulty" aria-label="难度">
+              <option value="beginner">初级</option>
+              <option value="intermediate">中级</option>
+            </select>
+            <button type="button" id="restart" class="restart">新游戏</button>
+          </div>
+        </div>
+        <div class="board-scroll">
+          <div class="board" id="board" role="grid" aria-label="9 行 9 列的扫雷棋盘"></div>
+        </div>
+        <div class="board-note">
+          <span id="flag-stat">已标记 0 处</span>
+          <span class="fate-stat" role="status" aria-atomic="true" hidden>
+            <svg aria-hidden="true" viewBox="0 0 16 20" fill="currentColor">
+              <path d="M9 0h7l-6 7h4l-3 4H8l2 1-9 8 4-9H0l3-4h3L4 6z"/>
+            </svg>
+            <span class="fate-text">改变命运 <strong id="fate-count">0</strong> 次</span>
+          </span>
+          <span id="board-size">初级 · 9 × 9</span>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel status-panel" id="status-panel" data-state="playing"
+                 aria-live="polite" aria-atomic="true">
+          <h2 id="status-title">选择第一格</h2>
+          <div id="status-body"><p>开局可以点任意格，第一下总是安全。</p></div>
+        </section>
+
+        <section class="panel controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">操作设置</h2>
+          <div class="setting">
+            <div>
+              <label for="auto-expand">自动辅助展开</label>
+              <p>旗数与数字相同就自动展开。</p>
+            </div>
+            <input type="checkbox" role="switch" id="auto-expand" checked>
+          </div>
+          <div class="setting">
+            <div>
+              <label for="flag-mode">插旗模式</label>
+              <p>右键或长按格子可插旗，也可以按 F。</p>
+            </div>
+            <input type="checkbox" role="switch" id="flag-mode">
+          </div>
+          <div class="setting">
+            <div>
+              <label for="hints">显然地雷提示（小开不算开）</label>
+              <p id="hints-help">开启后会替你找出显然地雷并标红。</p>
+            </div>
+            <input type="checkbox" role="switch" id="hints"
+                   aria-label="显然地雷提示（小开不算开）" aria-describedby="hints-help">
+          </div>
+        </section>
+
+        <section class="panel seeds" aria-labelledby="seeds-title">
+          <h2 id="seeds-title">游戏种子</h2>
+          <div class="seed-row">
+            <label for="current-seed">本局种子</label>
+            <input id="current-seed" type="text" readonly>
+            <button type="button" id="copy-seed">复制</button>
+          </div>
+          <form id="seed-form" class="seed-row">
+            <label for="seed-input">输入种子</label>
+            <input id="seed-input" type="text" placeholder="8 位十六进制" autocomplete="off"
+                   spellcheck="false" enterkeyhint="go" aria-describedby="seed-status">
+            <button type="submit">开局</button>
+          </form>
+          <p class="seed-help">复盘时使用相同的难度、操作设置和操作顺序。</p>
+          <p id="seed-status" role="status"></p>
+        </section>
+
+        <details class="panel rules">
+          <summary>玩法与规则</summary>
+          <ul>
+            <li><strong>点到地雷时，只要能在保留已开数字和总雷数的前提下让落点变安全，游戏就会重排地雷。打开全部 <span id="rule-safe-count">71</span> 个安全格即获胜。</strong></li>
+            <li>任何时候都可以从全盘选格打开。插旗限于与已开格相邻的未开格，对角也算相邻。</li>
+            <li>旗数匹配时，可以展开已开数字周围的格子。触屏上轻点数字，鼠标则双击数字或同时按下左右键。插错旗可能踩雷。</li>
+            <li>显然地雷提示开启时，展开会把周围的显然地雷计入旗数并插旗。关闭这项提示后，点到显然地雷也会输。</li>
+          </ul>
+        </details>
+      </aside>
+    </div>
+  </main>
+  <template id="fate-mine">
+    <span class="fate-mine" aria-hidden="true">
+      <svg viewBox="0 0 64 64">
+        <defs>
+          <radialGradient id="mine-shell" cx="35%" cy="28%" r="75%">
+            <stop stop-color="#b31c37"/>
+            <stop offset=".55" stop-color="#410018"/>
+            <stop offset=".88" stop-color="#1c0010"/>
+            <stop offset="1" stop-color="#f53243"/>
+          </radialGradient>
+        </defs>
+        <path d="M32 4v56M4 32h56M12 12l40 40M12 52l40-40" stroke="#320014" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="21" fill="url(#mine-shell)" stroke="#ff8d79" stroke-width="1.5"/>
+        <path d="M18 26q2-6 9-8" stroke="#ffb8a4" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <circle class="mine-spark" cx="32" cy="32" r="5" fill="#fffbd5"/>
+      </svg>
+    </span>
+  </template>
+</body>
+</html>
